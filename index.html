@@ -1305,7 +1305,7 @@ const DEFAULTS = {
     email: 'info@madiba.store',
     addressBn: 'বাংলাদেশ',
     addressEn: 'Bangladesh',
-    facebook: 'https://madiba.store',
+    facebook: 'https://www.facebook.com/madiba.store',
     instagram: ''
   },
   footer: {
@@ -1329,9 +1329,10 @@ const DEFAULTS = {
 };
 
 let S = merge(DEFAULTS, DB.get('settings', {}));
+S.contact.facebook = 'https://www.facebook.com/madiba.store';
 function saveS() { return DB.set('settings', S); }
 if (!DB.get('contact_v1')) {
-  if (!S.contact.facebook) S.contact.facebook = 'https://madiba.store';
+  if (!S.contact.facebook) S.contact.facebook = 'https://www.facebook.com/madiba.store';
   S.contact.whatsapp = '971502713138'; S.contact.phoneDisplay = '+971 50 271 3138';
   if (!DB.get('settings') || saveS()) DB.set('contact_v1', true);
 }
@@ -1615,6 +1616,7 @@ function renderContact() {
   const fc = [];
   if (c.email) fc.push(`<li><a href="mailto:${esc(c.email)}"><i class="fas fa-envelope"></i> ${esc(c.email)}</a></li>`);
   if (waDigits()) fc.push(`<li><a href="https://wa.me/${waDigits()}" target="_blank" rel="noopener"><i class="fab fa-whatsapp"></i> ${esc(c.phoneDisplay || c.whatsapp)}</a></li>`);
+  if (c.facebook) fc.push(`<li><a href="${esc(c.facebook)}" target="_blank" rel="noopener"><i class="fab fa-facebook-f"></i> Facebook</a></li>`);
   if (addr) fc.push(`<li><a href="#contact"><i class="fas fa-map-marker-alt"></i> ${esc(addr)}</a></li>`);
   $('footerContact').innerHTML = fc.join('');
 
@@ -3188,7 +3190,7 @@ function watchPublic() {
     S.contact.email = 'info@madiba.store'; S.contact.whatsapp = '971502713138'; S.contact.phoneDisplay = '+971 50 271 3138';
     if (S.about) { S.about.titleBn = 'মাদিবা স্টোর'; S.about.titleEn = 'MADIBA STORE';
       S.about.textBn = DEFAULTS.about.textBn; S.about.textEn = DEFAULTS.about.textEn; }
-    if (S.contact) S.contact.facebook = 'https://madiba.store';
+    if (S.contact) S.contact.facebook = 'https://www.facebook.com/madiba.store';
     S.shop = Object.assign({}, S.shop, { delivery: 120, freeAbove: 0 });
     if (S.policies && !String(S.policies.deliveryBn || '').includes('01718465507')) { S.policies.deliveryBn = DEFAULTS.policies.deliveryBn; S.policies.deliveryEn = DEFAULTS.policies.deliveryEn; }
     refresh();
