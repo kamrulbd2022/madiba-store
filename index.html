@@ -433,6 +433,14 @@ body.bn .product-name { font-family: var(--font-bn); }
 .product-price-old { font-size: 0.95rem; color: var(--gray-400); text-decoration: line-through; }
 .product-save { font-size: 0.8rem; color: var(--magenta); font-weight: 700; margin-left: auto; }
 .product-cta { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+.product-options { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin-top:.6rem; }
+.product-options label { font-size:.85rem; font-weight:700; color:var(--teal); display:inline-flex; align-items:center; gap:.35rem; }
+.card-size-select { padding:.45rem .5rem; border:2px solid var(--gray-200); border-radius:var(--radius-md); background:var(--white); color:var(--teal); font-weight:700; font-size:.9rem; max-width:9.5rem; }
+.card-qty { display:inline-flex; align-items:center; gap:.35rem; background:var(--sand-light); border-radius:var(--radius-pill); padding:.15rem; }
+.card-qty button { width:34px; height:34px; border-radius:50%; background:var(--white); color:var(--teal); font-size:1.15rem; font-weight:800; display:grid; place-items:center; }
+.card-qty button:active { background:var(--magenta); color:#fff; }
+.card-qty .qv { min-width:2rem; text-align:center; font-weight:800; font-size:1.05rem; color:var(--teal); }
+.qty-label { font-size:.85rem; font-weight:700; color:var(--teal); }
 
 .btn-add-cart {
   flex: 1; padding: 0.7rem; background: var(--teal); color: var(--cream); border-radius: var(--radius-md);
@@ -1453,7 +1461,7 @@ function hasOffer(p) { return offerRatio(p) < 1; }
 function curPrice(p) { return Math.round(p.originalPrice * offerRatio(p)); }
 function pct(p) { return Math.round((1 - offerRatio(p)) * 100); }
 function sizePrice(p, size) {
-  const s = (p.sizes || []).find(x => x.name === size);
+  const s = productSizes(p).find(x => x.name === size);
   const base = (s && s.price > 0) ? s.price : p.originalPrice;
   return Math.round(base * offerRatio(p));
 }
@@ -1644,6 +1652,68 @@ function filterByCategory(id) {
 function showOffers() { state.filter = 'offer'; state.wishOnly = false; $('searchInput').value = ''; renderFilterTabs(); renderProducts(); }
 function showAllProducts() { state.filter = 'all'; state.wishOnly = false; $('searchInput').value = ''; renderFilterTabs(); renderProducts(); }
 
+
+/* QUANTITY / SIZE / WEIGHT */
+const MAX_QTY = 20;
+const bnNum = n => String(n).replace(/[0-9]/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+function bnToNum(str){ return Number(String(str).replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d))); }
+function baseWeightKg(p){
+  const m = String(p.nameBn||'').match(/([০-৯0-9]+)\s*(কেজি|গ্রাম)/);
+  if(!m) return 0;
+  const v = bnToNum(m[1]);
+  return m[2] === 'কেজি' ? v : v/1000;
+}
+function isWeightProduct(p){
+  if(!baseWeightKg(p)) return false;
+  if(Number(p.category) === 13) return true;
+  return /(ডাল|আটা|আদা|লবণ|আলু|চিনি|ছোলা|পেঁয়াজ|রসুন|মটর|মুড়ি|চাল|ময়দা)/.test(p.nameBn||'');
+}
+function productSizes(p){
+  if(isWeightProduct(p)){
+    const base = baseWeightKg(p);
+    const opts = Number(p.category) === 13
+      ? [[0.05,'৫০ গ্রাম'],[0.1,'১০০ গ্রাম'],[0.2,'২০০ গ্রাম'],[0.5,'৫০০ গ্রাম'],[1,'১ কেজি']]
+      : [[0.25,'২৫০ গ্রাম'],[0.5,'৫০০ গ্রাম'],[1,'১ কেজি'],[2,'২ কেজি'],[5,'৫ কেজি']];
+    if(base >= 10) opts.push([10,'১০ কেজি']);
+    return opts.map(([kg,name]) => ({ name, kg, price: Math.round(p.originalPrice * kg / base) }));
+  }
+  return p.sizes || [];
+}
+function defaultSize(p){
+  const sizes = productSizes(p);
+  if(!sizes.length) return '';
+  if(isWeightProduct(p)){
+    const base = baseWeightKg(p);
+    const hit = sizes.find(x => Math.abs(x.kg - base) < 0.001);
+    return (hit || sizes[2] || sizes[0]).name;
+  }
+  for(const pref of ['M','42','38','4-5 বছর','6-7 বছর','Free Size','ফ্রি সাইজ']){
+    const hit = sizes.find(x => x.name === pref);
+    if(hit) return hit.name;
+  }
+  return sizes[Math.floor(sizes.length/2)].name;
+}
+function optionLabel(p){ return isWeightProduct(p) ? 'ওজন' : tr('size'); }
+function displayName(p, size){
+  let n = pick(p,'name');
+  if(size && isWeightProduct(p) && lang !== 'en') n = n.replace(/\s*[০-৯0-9]+\s*(কেজি|গ্রাম)\s*$/,'').trim();
+  return n;
+}
+function changeCardQty(id, d){
+  const el = document.getElementById('cardQty-' + id);
+  if(!el) return;
+  let q = Math.min(MAX_QTY, Math.max(1, Number(el.dataset.qty || 1) + d));
+  el.dataset.qty = q; el.textContent = bnNum(q);
+}
+function cardQty(id){ const el=document.getElementById('cardQty-'+id); return el ? Math.min(MAX_QTY, Math.max(1, Number(el.dataset.qty||1))) : 1; }
+function cardSize(id){ const el=document.getElementById('cardSize-'+id); return el ? el.value : ''; }
+function cardSizeChange(id){
+  const p = DB.get('products',[]).find(x=>x.id===id); if(!p) return;
+  const el = document.getElementById('cardPrice-'+id);
+  if(el) el.textContent = money(sizePrice(p, cardSize(id)));
+}
+function addFromCard(id){ addToCart(id, cardSize(id), cardQty(id)); }
+
 function productCardHTML(p) {
   const wl = DB.get('wishlist', []).includes(p.id);
   const off = hasOffer(p), cp = curPrice(p), save = p.originalPrice - cp;
@@ -1666,12 +1736,17 @@ function productCardHTML(p) {
         <div class="product-category">${esc(catName(p.category))}${subName(p) ? ' › ' + esc(subName(p)) : ''}</div>
         <h3 class="product-name">${name}</h3>
         <div class="product-price-row">
-          <span class="product-price">${money(cp)}</span>
+          <span class="product-price" id="cardPrice-${p.id}">${money(sizePrice(p, defaultSize(p)))}</span>
           ${off ? `<span class="product-price-old">${money(p.originalPrice)}</span><span class="product-save">${tr('save')} ${money(save)}</span>` : ''}
         </div>
+        <div class="product-options">
+          ${productSizes(p).length ? `<label>${optionLabel(p)} <select id="cardSize-${p.id}" class="card-size-select" onchange="cardSizeChange(${p.id})">${productSizes(p).map(sz=>`<option value="${esc(sz.name)}" ${sz.name===defaultSize(p)?'selected':''}>${esc(sz.name)}</option>`).join('')}</select></label>` : ''}
+          <span class="qty-label">পরিমাণ</span>
+          <span class="card-qty"><button type="button" aria-label="কমান" onclick="changeCardQty(${p.id},-1)">−</button><span class="qv" id="cardQty-${p.id}" data-qty="1">১</span><button type="button" aria-label="বাড়ান" onclick="changeCardQty(${p.id},1)">+</button></span>
+        </div>
         <div class="product-cta">
-          <button class="btn-add-cart" onclick="addToCart(${p.id})"><i class="fas fa-shopping-bag"></i> ${tr('add_cart')}</button>
-          <button class="btn-whats" onclick="orderViaWhatsApp(${p.id})" title="${tr('whatsapp_order')}"><i class="fab fa-whatsapp"></i></button>
+          <button class="btn-add-cart" onclick="addFromCard(${p.id})"><i class="fas fa-shopping-bag"></i> ${tr('add_cart')}</button>
+          <button class="btn-whats" onclick="orderViaWhatsApp(${p.id}, cardSize(${p.id}), cardQty(${p.id}))" title="${tr('whatsapp_order')}"><i class="fab fa-whatsapp"></i></button>
         </div>
       </div>
     </div>`;
@@ -1721,14 +1796,15 @@ function openWishlist() {
 /* ========================================
    CART
    ======================================== */
-function addToCart(id, size) {
+function addToCart(id, size, qty) {
   const p = DB.get('products', []).find(x => x.id === id);
   if (!p) return;
-  if (!size && p.sizes && p.sizes.length) size = p.sizes[0].name;
+  if (!size) size = defaultSize(p);
   size = size || '';
+  qty = Math.min(MAX_QTY, Math.max(1, Number(qty) || 1));
   const cart = DB.get('cart', []);
   const ex = cart.find(i => i.id === id && i.size === size);
-  if (ex) ex.qty += 1; else cart.push({ id, size, qty: 1 });
+  if (ex) ex.qty = Math.min(MAX_QTY, ex.qty + qty); else cart.push({ id, size, qty });
   DB.set('cart', cart);
   updateBadges();
   toast(tr('m_added', { n: pick(p, 'name') }), 'success');
@@ -1736,8 +1812,7 @@ function addToCart(id, size) {
 function removeFromCart(idx) { const c = DB.get('cart', []); c.splice(idx, 1); DB.set('cart', c); updateBadges(); renderCart(); }
 function updateQty(idx, d) {
   const c = DB.get('cart', []);
-  c[idx].qty += d;
-  if (c[idx].qty < 1) c.splice(idx, 1);
+  c[idx].qty = Math.min(MAX_QTY, Math.max(1, c[idx].qty + d));
   DB.set('cart', c); updateBadges(); renderCart();
 }
 function openCart() { $('cartSidebar').classList.add('active'); renderCart(); }
@@ -1772,11 +1847,11 @@ function renderCart() {
     <div class="cart-item">
       <div class="cart-item-img">${l.p.image ? `<img src="${esc(l.p.image)}" alt="">` : `<i class="fas fa-box" style="color: var(--gold); opacity: 0.4;"></i>`}</div>
       <div class="cart-item-info">
-        <h4>${esc(pick(l.p, 'name'))}</h4>
-        ${l.size ? `<div class="size">${tr('size')}: ${esc(l.size)}</div>` : ''}
+        <h4>${esc(displayName(l.p, l.size))}</h4>
+        ${l.size ? `<div class="size">${optionLabel(l.p)}: ${esc(l.size)}</div>` : ''}
         <div class="qty-control">
           <button class="qty-btn" onclick="updateQty(${l.idx}, -1)"><i class="fas fa-minus"></i></button>
-          <span class="qty-value">${l.qty}</span>
+          <span class="qty-value">${bnNum(l.qty)}</span>
           <button class="qty-btn" onclick="updateQty(${l.idx}, 1)"><i class="fas fa-plus"></i></button>
         </div>
       </div>
@@ -1803,9 +1878,11 @@ function updateBadges() {
    PRODUCT DETAILS
    ======================================== */
 let selectedSize = null;
+let selectedQty = 1;
+function changeDetailQty(d){ selectedQty = Math.min(MAX_QTY, Math.max(1, selectedQty + d)); const el=document.getElementById('pdQty'); if(el){ el.dataset.qty=selectedQty; el.textContent=bnNum(selectedQty); } }
 function detailPriceHTML(p, size) {
   const cp = sizePrice(p, size);
-  const s = (p.sizes || []).find(x => x.name === size);
+  const s = productSizes(p).find(x => x.name === size);
   const orig = (s && s.price > 0) ? s.price : p.originalPrice;
   const off = hasOffer(p);
   return `<span style="font-size: 2rem; font-weight: 700; color: var(--teal);">${money(cp)}</span>
@@ -1815,7 +1892,8 @@ function detailPriceHTML(p, size) {
 function openProductDetails(id) {
   const p = DB.get('products', []).find(x => x.id === id);
   if (!p) return;
-  selectedSize = (p.sizes && p.sizes.length) ? p.sizes[0].name : null;
+  selectedSize = defaultSize(p) || null;
+  selectedQty = 1;
   $('pmTitle').textContent = tr('pd_title');
   const name = esc(pick(p, 'name'));
   $('pmBody').innerHTML = `
@@ -1828,18 +1906,22 @@ function openProductDetails(id) {
         <h2 style="font-family: var(--font-display); font-size: 1.75rem; margin-bottom: 1rem;">${name}</h2>
         <div id="pdPrice" style="display: flex; align-items: baseline; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap;">${detailPriceHTML(p, selectedSize)}</div>
         <p style="color: var(--gray-600); line-height: 1.7; margin-bottom: 1.5rem; white-space: pre-line;">${esc(pick(p, 'desc')) || tr('no_desc')}</p>
-        ${p.sizes && p.sizes.length ? `
-          <div style="margin-bottom: 1.5rem;">
-            <label class="form-label">${tr('choose_size')}</label>
+        ${productSizes(p).length ? `
+          <div style="margin-bottom: 1.25rem;">
+            <label class="form-label">${isWeightProduct(p) ? 'ওজন নির্বাচন করুন' : tr('choose_size')}</label>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-              ${p.sizes.map((s, i) => `<button class="size-btn ${i === 0 ? 'active' : ''}" onclick="selectSize(this, ${p.id}, ${i})">${esc(s.name)}</button>`).join('')}
+              ${productSizes(p).map((s, i) => `<button class="size-btn ${s.name === selectedSize ? 'active' : ''}" onclick="selectSize(this, ${p.id}, ${i})">${esc(s.name)}</button>`).join('')}
             </div>
           </div>` : ''}
+        <div style="margin-bottom:1.25rem; display:flex; align-items:center; gap:.6rem;">
+          <span class="qty-label" style="font-size:1rem;">পরিমাণ</span>
+          <span class="card-qty"><button type="button" aria-label="কমান" onclick="changeDetailQty(-1)">−</button><span class="qv" id="pdQty" data-qty="1">১</span><button type="button" aria-label="বাড়ান" onclick="changeDetailQty(1)">+</button></span>
+        </div>
         <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-          <button class="btn btn-primary" style="flex: 1; justify-content: center;" onclick="addToCart(${p.id}, selectedSize); closeModal('productModal');">
+          <button class="btn btn-primary" style="flex: 1; justify-content: center;" onclick="addToCart(${p.id}, selectedSize, selectedQty); closeModal('productModal');">
             <i class="fas fa-shopping-bag"></i> ${tr('add_cart')}
           </button>
-          <button class="btn btn-whats" onclick="orderViaWhatsApp(${p.id})"><i class="fab fa-whatsapp"></i> WhatsApp</button>
+          <button class="btn btn-whats" onclick="orderViaWhatsApp(${p.id}, selectedSize, selectedQty)"><i class="fab fa-whatsapp"></i> WhatsApp</button>
         </div>
         <div style="margin-top: 1.5rem; padding: 1rem; background: var(--sand-light); border-radius: var(--radius-md); display: flex; gap: 1rem; flex-wrap: wrap;">
           <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem;"><i class="fas fa-certificate" style="color: var(--gold);"></i> ${tr('d_orig')}</div>
@@ -1854,7 +1936,7 @@ function selectSize(btn, id, i) {
   const p = DB.get('products', []).find(x => x.id === id);
   document.querySelectorAll('#pmBody .size-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  selectedSize = p.sizes[i].name;
+  selectedSize = productSizes(p)[i].name;
   $('pdPrice').innerHTML = detailPriceHTML(p, selectedSize);
 }
 
@@ -1864,10 +1946,13 @@ function openWA(text) {
   if (!num) { toast('WhatsApp number not set', 'error'); return; }
   window.open(`https://wa.me/${num}?text=${encodeURIComponent(text)}`, '_blank');
 }
-function orderViaWhatsApp(id) {
+function orderViaWhatsApp(id, size, qty) {
   const p = DB.get('products', []).find(x => x.id === id);
   if (!p) return;
-  openWA(`${tr('wa_hello')}\n\n*${pick(p, 'name')}*\n${tr('wa_price')}: ${money(curPrice(p))}\n\n${tr('wa_confirm')}`);
+  size = size || defaultSize(p);
+  qty = Math.min(MAX_QTY, Math.max(1, Number(qty) || 1));
+  const unit = sizePrice(p, size);
+  openWA(`${tr('wa_hello')}\n\n*${displayName(p, size)}*${size ? '\n' + optionLabel(p) + ': ' + size : ''}\nপরিমাণ: ${bnNum(qty)}টি\n${tr('wa_price')}: ${money(unit)} × ${bnNum(qty)} = ${money(unit * qty)}\n\n${tr('wa_confirm')}`);
 }
 
 /* ========================================
@@ -1904,7 +1989,7 @@ function totals() {
 function updateCheckoutSummary() {
   const t = totals();
   $('checkoutSummary').innerHTML = `
-    ${t.lines.map(l => `<div style="display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 0.4rem; gap: 1rem;"><span>${esc(pick(l.p, 'name'))}${l.size ? ' (' + esc(l.size) + ')' : ''} × ${l.qty}</span><span>${money(l.price * l.qty)}</span></div>`).join('')}
+    ${t.lines.map(l => `<div style="display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 0.4rem; gap: 1rem;"><span>${esc(displayName(l.p, l.size))}${l.size ? ' (' + optionLabel(l.p) + ': ' + esc(l.size) + ')' : ''} × ${bnNum(l.qty)}</span><span>${money(l.price * l.qty)}</span></div>`).join('')}
     <div style="border-top: 1px dashed var(--gray-300); margin-top: 0.75rem; padding-top: 0.75rem;">
       <div style="display: flex; justify-content: space-between; font-size: 0.9rem;"><span>${tr('subtotal')}</span><span>${money(t.subtotal)}</span></div>
       <div style="display: flex; justify-content: space-between; font-size: 0.9rem;"><span>${tr('delivery')}</span><span>${t.delivery === 0 ? tr('free') : money(t.delivery)}</span></div>
@@ -1978,7 +2063,7 @@ async function placeOrder() {
     const orderNo = 'ORD-' + String(Math.floor(10000000 + Math.random() * 90000000));
     const order = {
       orderNo, uid: user.uid, customer: { name, phone, email, address },
-      items: t.lines.map(l => ({ nameBn: l.p.nameBn || '', nameEn: l.p.nameEn || '', size: l.size || '', qty: l.qty, price: l.price })),
+      items: t.lines.map(l => ({ nameBn: displayName(l.p, l.size) || l.p.nameBn || '', nameEn: l.p.nameEn || '', size: l.size || '', qty: l.qty, price: l.price })),
       subtotal: t.subtotal, delivery: t.delivery, discount: t.discount, total: t.total,
       coupon: appliedCoupon ? appliedCoupon.code : null,
       status: 'pending', createdAt: new Date().toISOString()
@@ -2010,7 +2095,7 @@ function notifyOrder(o) {
   try {
     fetch('https://formsubmit.co/ajax/info@madiba.store', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ _subject: 'নতুন অর্ডার ' + o.orderNo + ' - Madiba Store', order: o.orderNo, name: o.customer.name, phone: o.customer.phone, email: o.customer.email, address: o.customer.address, items: o.items.map(i => (i.nameBn || i.nameEn) + ' x' + i.qty).join(', '), total: o.total })
+      body: JSON.stringify({ _subject: 'নতুন অর্ডার ' + o.orderNo + ' - Madiba Store', order: o.orderNo, name: o.customer.name, phone: o.customer.phone, email: o.customer.email, address: o.customer.address, items: o.items.map(i => (i.nameBn || i.nameEn) + (i.size ? ' (' + i.size + ')' : '') + ' x' + i.qty + ' = ৳' + (i.price * i.qty)).join(', '), total: o.total })
     }).catch(() => {});
   } catch (e) {}
 }
