@@ -1902,9 +1902,21 @@ function detailPriceHTML(p, size) {
     <span class="product-badge badge-offer">-${pct(p)}% ${tr('off')}</span>` : ''}`;
 }
 
-/* ---- Product detail link: https://madiba.store/#product-{id} ---- */
+/* ---- Product detail link: https://madiba.store/#{10-digit code} e.g. #3010000001 ---- */
 let currentDetailId = null;
-function productLink(id){ return 'https://madiba.store/#product-' + id; }
+function productCode(id){ return String(Number(id) * 10000000 + 1).padStart(10, '0'); }
+function parseProductCode(code){
+  if (!/^\d{8,11}$/.test(code)) return null;
+  const n = Number(code);
+  if (n % 10000000 !== 1) return null;
+  const id = Math.floor(n / 10000000);
+  return id > 0 ? id : null;
+}
+function productHash(prod){
+  const id = (prod && typeof prod === 'object') ? prod.id : prod;
+  return '#' + productCode(id);
+}
+function productLink(id){ return 'https://madiba.store/' + productHash(id); }
 function brandName(p){ return lang === 'en' ? (p.brandEn || p.brand || '') : (p.brand || p.brandEn || ''); }
 function detailDescHTML(p){
   const base = esc(pick(p, 'desc'));
@@ -1953,12 +1965,13 @@ function closeProductDetail(){
   currentDetailId = null;
   closeModal('productModal');
   document.title = 'মাদিবা স্টোর | MADIBA STORE';
-  if (/^#product-/.test(location.hash)) history.pushState(null, '', location.pathname + location.search);
+  if (/^#(?:(?:madibabd-)?product-|\d{8,11}$)/.test(location.hash)) history.pushState(null, '', location.pathname + location.search);
 }
 function openFromHash(){
-  const m = location.hash.match(/^#product-(\d+)$/);
-  if (!m) { if (currentDetailId !== null) { currentDetailId = null; closeModal('productModal'); document.title = 'মাদিবা স্টোর | MADIBA STORE'; } return; }
-  const id = +m[1];
+  const m = location.hash.match(/^#(?:madibabd-)?product-(\d+)(?:-[a-z0-9-]*)?$/i);
+  const numericId = m ? null : parseProductCode(location.hash.slice(1));
+  if (!m && numericId === null) { if (currentDetailId !== null) { currentDetailId = null; closeModal('productModal'); document.title = 'মাদিবা স্টোর | MADIBA STORE'; } return; }
+  const id = m ? +m[1] : numericId;
   if (currentDetailId === id && $('productModal').classList.contains('active')) return;
   openProductDetails(id, true);
 }
@@ -1970,7 +1983,9 @@ function openProductDetails(id, fromHash) {
   selectedQty = 1;
   currentDetailId = id;
   document.title = pick(p, 'name') + ' | মাদিবা স্টোর';
-  if (!fromHash && location.hash !== '#product-' + id) history.pushState(null, '', '#product-' + id);
+  const hash = productHash(p);
+  if (!fromHash && location.hash !== hash) history.pushState(null, '', hash);
+  else if (fromHash && location.hash !== hash) history.replaceState(null, '', hash);
   $('pmTitle').textContent = tr('pd_title');
   const name = esc(pick(p, 'name'));
   $('pmBody').innerHTML = `
@@ -2168,7 +2183,6 @@ async function placeOrder() {
     updateBadges();
     closeModal('checkoutModal');
     showOrderSuccess(order);
-    setTimeout(() => { try { openWA(waOrderMessage(order)); } catch (e) {} }, 600);
   } catch (e) {
     console.error(e);
     toast(lang === 'en' ? 'Order was not sent. Please try again or order on WhatsApp.' : 'অর্ডার পাঠানো যায়নি। আবার চেষ্টা করুন অথবা WhatsApp-এ অর্ডার দিন।', 'error');
